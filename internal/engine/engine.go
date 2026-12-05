@@ -309,8 +309,17 @@ func (e *Engine) checkAgentEnvironment(env db.Environment) notifications.CheckSu
 		return summary
 	}
 
+	// Old agents answer /health without containerId/selfUpdate; an error
+	// just leaves the zero value (treated as an old agent).
+	health, _ := fetchAgentHealth(env)
+
 	activeIDs := make([]string, 0, len(list))
 	for _, c := range list {
+		// Same opt-out as local hosts (filters.FilterByDisabledLabel): the
+		// container is neither listed nor updated.
+		if container.IsDisabledByLabel(c.Labels) {
+			continue
+		}
 		name := c.ID[:12]
 		if len(c.Names) > 0 {
 			name = strings.TrimPrefix(c.Names[0], "/")
@@ -345,6 +354,11 @@ func (e *Engine) checkAgentEnvironment(env db.Environment) notifications.CheckSu
 			policy, _ := e.DB.GetPolicySettings()
 			mode := e.effectiveModeFromPolicy(policy, c.ID, labels)
 			if isSelfContainer(t.ContainerID(c.ID)) && mode == "automatic" {
+				mode = "manual"
+			}
+			// An old agent cannot replace its own container: never auto-approve
+			// that update (it would fail with EOF and leave the agent down).
+			if mode == "automatic" && !health.SelfUpdate && isAgentSelf(health, c.ID, c.Image) {
 				mode = "manual"
 			}
 			if mode != "skip" {
@@ -749,7 +763,7 @@ func callAgent(env db.Environment, method, path string, timeout time.Duration, v
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		body, _ := io.ReadAll(resp.Body)
 		return fmt.Errorf("agent returned %s: %s", resp.Status, strings.TrimSpace(string(body)))
 	}
@@ -772,11 +786,20 @@ func (e *Engine) updateAgentContainer(env db.Environment, record *db.ContainerRe
 
 	start := time.Now()
 	path := "/containers/" + url.PathEscape(record.ID) + "/update"
+	var result struct {
+		Status string `json:"status"`
+	}
 	// Must exceed the agent's own mutating-endpoint timeout (5min, see
 	// cmd/agent/main.go) — otherwise the client gives up with "context deadline
 	// exceeded" while the agent is still pulling/recreating, logging a false
 	// failure for an update that actually goes on to succeed.
-	updateErr := callAgent(env, http.MethodPost, path, 6*time.Minute, nil)
+	updateErr := checkAgentSelfUpdate(env, record)
+	if updateErr == nil {
+		updateErr = callAgent(env, http.MethodPost, path, 6*time.Minute, &result)
+	}
+	if updateErr == nil && result.Status == "self_update_started" {
+		updateErr = waitAgentReplaced(env, record.ID, 3*time.Minute)
+	}
 	duration := time.Since(start).Milliseconds()
 
 	newImage := record.Image
@@ -838,7 +861,16 @@ func (e *Engine) rollbackAgentContainer(env db.Environment, record *db.Container
 	path := "/containers/" + url.PathEscape(record.ID) + "/rollback?image=" + url.QueryEscape(prevImage)
 	// Same margin as updateAgentContainer — must exceed the agent's 5min
 	// mutating-endpoint timeout.
-	rollbackErr := callAgent(env, http.MethodPost, path, 6*time.Minute, nil)
+	var result struct {
+		Status string `json:"status"`
+	}
+	rollbackErr := checkAgentSelfUpdate(env, record)
+	if rollbackErr == nil {
+		rollbackErr = callAgent(env, http.MethodPost, path, 6*time.Minute, &result)
+	}
+	if rollbackErr == nil && result.Status == "self_update_started" {
+		rollbackErr = waitAgentReplaced(env, record.ID, 3*time.Minute)
+	}
 	duration := time.Since(start).Milliseconds()
 
 	history := &db.UpdateHistory{

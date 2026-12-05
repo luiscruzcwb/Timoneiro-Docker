@@ -60,3 +60,15 @@ func (c Container) getBoolLabelValue(label string) (bool, error) {
 	}
 	return false, errorLabelNotFound
 }
+
+// IsDisabledByLabel reports whether labels opt the container out of
+// Timoneiro (dev.timoneiro.enable=false), using the same parsing as
+// Container.Enabled so local and agent hosts agree.
+func IsDisabledByLabel(labels map[string]string) bool {
+	raw, ok := labels[enableLabel]
+	if !ok {
+		return false
+	}
+	enabled, err := strconv.ParseBool(raw)
+	return err == nil && !enabled
+}

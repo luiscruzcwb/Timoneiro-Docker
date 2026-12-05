@@ -21,6 +21,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == helperCommand {
+		os.Exit(runHelper(os.Args[2:]))
+	}
+
 	token := os.Getenv("TIMONEIRO_AGENT_TOKEN")
 	if token == "" {
 		log.Fatal("TIMONEIRO_AGENT_TOKEN is required")
@@ -44,6 +48,15 @@ func main() {
 	}
 	log.Infof("Timoneiro Agent starting | Docker %s | port :%s", ping.APIVersion, port)
 
+	cleanupHelpers(ctx, cli)
+	self := detectSelf(ctx, cli)
+	selfID := ""
+	if self != nil {
+		selfID = self.ID
+		log.Infof("Running in container %s: self-updates go through a helper container", self.ID[:12])
+	}
+	isSelf := func(c t.Container) bool { return self != nil && string(c.ID()) == self.ID }
+
 	// Higher-level client used only by the update/rollback endpoints below —
 	// mirrors the wrapper the main Timoneiro engine uses against local hosts,
 	// so pull+recreate behaves identically whether the container is local or
@@ -60,7 +73,9 @@ func main() {
 		r.Use(middleware.Timeout(30 * time.Second))
 
 		r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, map[string]string{"status": "ok", "docker": ping.APIVersion})
+			// containerId/selfUpdate tell the server which container is this
+			// agent and that updating it is safe (see selfupdate.go).
+			writeJSON(w, map[string]any{"status": "ok", "docker": ping.APIVersion, "containerId": selfID, "selfUpdate": true})
 		})
 
 		r.Get("/containers", func(w http.ResponseWriter, r *http.Request) {
@@ -139,6 +154,17 @@ func main() {
 			if err := updateCli.PullImageByName(r.Context(), c.ImageName()); err != nil {
 				log.Warnf("Pull failed for %s (%s): %v — attempting update with cached image", c.Name(), c.ImageName(), err)
 			}
+			if isSelf(c) {
+				if err := self.spawnHelper(r.Context(), cli, c.ImageName(), "update", self.ID); err != nil {
+					log.Errorf("Self-update failed for %s: %v", c.Name(), err)
+					writeError(w, http.StatusInternalServerError, err.Error())
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusAccepted)
+				json.NewEncoder(w).Encode(map[string]string{"status": "self_update_started"})
+				return
+			}
 			params := t.UpdateParams{Cleanup: true, Timeout: 60 * time.Second}
 			newID, err := tcontainer.PerformUpdate(updateCli, c, params)
 			if err != nil {
@@ -159,6 +185,17 @@ func main() {
 			c, err := updateCli.GetContainer(t.ContainerID(id))
 			if err != nil {
 				writeError(w, http.StatusNotFound, "container not found")
+				return
+			}
+			if isSelf(c) {
+				if err := self.spawnHelper(r.Context(), cli, c.ImageName(), "rollback", self.ID, previousImage); err != nil {
+					log.Errorf("Self-rollback failed for %s: %v", c.Name(), err)
+					writeError(w, http.StatusInternalServerError, err.Error())
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusAccepted)
+				json.NewEncoder(w).Encode(map[string]string{"status": "self_update_started"})
 				return
 			}
 			params := t.UpdateParams{Timeout: 60 * time.Second}

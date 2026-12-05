@@ -48,7 +48,7 @@ func (c Container) IsRestarting() bool { return c.containerInfo.State.Restarting
 func (c Container) Name() string       { return c.containerInfo.Name }
 
 func (c Container) ImageID() wt.ImageID {
-	return wt.ImageID(c.imageInfo.ID)
+	return c.SafeImageID()
 }
 
 func (c Container) SafeImageID() wt.ImageID {
@@ -168,6 +168,26 @@ func (c Container) StopSignal() string { return c.getLabelValueOrEmpty(signalLab
 func (c Container) GetCreateConfig() *dockercontainer.Config {
 	config := c.containerInfo.Config
 	hostConfig := c.containerInfo.HostConfig
+	if hostConfig.NetworkMode.IsContainer() {
+		config.Hostname = ""
+	}
+	if config.ExposedPorts == nil {
+		config.ExposedPorts = nat.PortSet{}
+	}
+
+	// The old image can be gone by the time the container is recreated (with
+	// the containerd image store, once its tag moved to the new version).
+	// Without it the image defaults cannot be told apart from the container's
+	// own settings, so the container config is reused as is rather than
+	// failing after the old container was already removed.
+	if c.imageInfo == nil || c.imageInfo.Config == nil {
+		logrus.Warnf("Image info for %s unavailable: recreating with the container's full config", c.Name())
+		for p := range hostConfig.PortBindings {
+			config.ExposedPorts[p] = struct{}{}
+		}
+		config.Image = c.ImageName()
+		return config
+	}
 	imageConfig := c.imageInfo.Config
 
 	if config.WorkingDir == imageConfig.WorkingDir {
@@ -175,9 +195,6 @@ func (c Container) GetCreateConfig() *dockercontainer.Config {
 	}
 	if config.User == imageConfig.User {
 		config.User = ""
-	}
-	if hostConfig.NetworkMode.IsContainer() {
-		config.Hostname = ""
 	}
 	if util.SliceEqual(config.Entrypoint, imageConfig.Entrypoint) {
 		config.Entrypoint = nil

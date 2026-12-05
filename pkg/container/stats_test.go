@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	dc "github.com/docker/docker/api/types/container"
+	"github.com/docker/go-connections/nat"
 )
 
 func TestComputeStats(t *testing.T) {
@@ -44,5 +45,44 @@ func TestRuntimeFromInspectNoPorts(t *testing.T) {
 	rt := RuntimeFromInspect(&dc.InspectResponse{ContainerJSONBase: &dc.ContainerJSONBase{}})
 	if rt.Ports == nil || rt.Networks == nil {
 		t.Fatalf("slices must be non-nil to serialize as [], got %+v", rt)
+	}
+}
+
+func TestIsDisabledByLabel(t *testing.T) {
+	cases := []struct {
+		labels map[string]string
+		want   bool
+	}{
+		{nil, false},
+		{map[string]string{"dev.timoneiro.enable": "false"}, true},
+		{map[string]string{"dev.timoneiro.enable": "FALSE"}, true},
+		{map[string]string{"dev.timoneiro.enable": "0"}, true},
+		{map[string]string{"dev.timoneiro.enable": "true"}, false},
+		{map[string]string{"dev.timoneiro.enable": "garbage"}, false},
+	}
+	for _, c := range cases {
+		if got := IsDisabledByLabel(c.labels); got != c.want {
+			t.Errorf("IsDisabledByLabel(%v) = %v, want %v", c.labels, got, c.want)
+		}
+	}
+}
+
+func TestGetCreateConfigWithoutImageInfo(t *testing.T) {
+	// With the containerd image store the old image may be gone when the
+	// container is recreated: this used to panic after the old container had
+	// already been removed.
+	info := &dc.InspectResponse{
+		ContainerJSONBase: &dc.ContainerJSONBase{
+			Name:       "/agent",
+			HostConfig: &dc.HostConfig{PortBindings: nat.PortMap{"1895/tcp": nil}},
+		},
+		Config: &dc.Config{Image: "ghcr.io/x/timoneiro-agent:latest", Env: []string{"A=1"}},
+	}
+	cfg := NewContainer(info, nil).GetCreateConfig()
+	if cfg.Image != "ghcr.io/x/timoneiro-agent:latest" || len(cfg.Env) != 1 {
+		t.Errorf("config not preserved: %+v", cfg)
+	}
+	if _, ok := cfg.ExposedPorts["1895/tcp"]; !ok {
+		t.Error("published port must stay exposed")
 	}
 }

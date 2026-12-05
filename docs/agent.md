@@ -58,6 +58,21 @@ services:
 4. Insira o mesmo token configurado no agente
 5. Clique em **Testar conexão** → **Salvar**
 
+## Atualização do Próprio Agente
+
+O Timoneiro também mantém o agente atualizado, como qualquer outro container do host. Como o agente não pode se recriar enquanto está rodando, ele entrega essa tarefa a um container auxiliar de curta duração (`timoneiro-agent-updater-<n>`), criado a partir da imagem do próprio agente:
+
+1. O agente baixa a imagem nova, inicia o auxiliar e responde na hora.
+2. O auxiliar para o agente antigo e cria o novo com a mesma configuração (portas, volumes, variáveis, política de reinício).
+3. Se não conseguir criar o novo, ele **recoloca o agente na imagem anterior**, para o host nunca ficar sem agente.
+4. O Timoneiro espera o agente voltar antes de registrar a atualização como concluída.
+
+O auxiliar se remove ao terminar. Se algo der errado, ele fica parado no host para você ver o motivo com `docker logs timoneiro-agent-updater-<n>`.
+
+> Agentes de versões anteriores não sabem se atualizar sozinhos. Para eles, o Timoneiro não aprova a atualização automaticamente e, se você clicar em atualizar, mostra como fazer à mão. Atualize esses agentes uma vez no host (`docker compose pull && docker compose up -d`); daí em diante eles se atualizam sozinhos.
+
+Para que o Timoneiro **nunca** mexa no agente, adicione a label `dev.timoneiro.enable=false` ao container dele. A label vale para qualquer container, tanto em hosts locais quanto em hosts com agente.
+
 ## Recomendações de Segurança
 
 1. **Use HTTPS**: Coloque o agente atrás de um proxy reverso com TLS. Nunca use HTTP puro pela internet pública.
