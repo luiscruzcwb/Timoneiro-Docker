@@ -17,6 +17,7 @@ type agentHealth struct {
 	Status      string `json:"status"`
 	ContainerID string `json:"containerId"`
 	SelfUpdate  bool   `json:"selfUpdate"`
+	EngineID    string `json:"engineId"`
 }
 
 func fetchAgentHealth(env db.Environment) (agentHealth, error) {

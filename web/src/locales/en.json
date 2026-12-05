@@ -19,6 +19,12 @@
     "failed": "failed",
     "removed": "\"{{name}}\" removed",
     "undo": "Undo",
+    "pageError": {
+      "title": "This page ran into an error",
+      "body": "The rest of Timoneiro keeps working. Try again; if the error comes back, reload the page.",
+      "retry": "Try again",
+      "reload": "Reload page"
+    },
     "statusBadge": {
       "up_to_date": "Up to date",
       "update_available": "Pending",
@@ -436,6 +442,9 @@
       }
     },
     "environments": {
+      "duplicate": "This Docker is already registered as environment \"{{name}}\". Use that environment or remove it first.",
+      "duplicateBadge": "Same Docker as environment \"{{name}}\": not checked. Remove one of them.",
+      "saveFailed": "Could not save the environment",
       "comment": "// environments",
       "title": "Environments",
       "types": {

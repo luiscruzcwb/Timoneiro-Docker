@@ -237,7 +237,11 @@ func (e *Engine) runCheck() {
 		return
 	}
 	var summaries []notifications.CheckSummary
+	seen := duplicateEnvs{}
 	for _, env := range envs {
+		if e.skipDuplicate(seen, env) {
+			continue
+		}
 		summary := e.checkEnvironment(env)
 		if len(summary.Containers) > 0 {
 			summaries = append(summaries, summary)

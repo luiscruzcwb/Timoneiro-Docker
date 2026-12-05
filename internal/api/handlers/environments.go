@@ -11,6 +11,7 @@ import (
 	"github.com/docker/docker/client"
 	"github.com/go-chi/chi/v5"
 	"github.com/luiscruzcwb/timoneiro/internal/db"
+	"github.com/luiscruzcwb/timoneiro/internal/engine"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -38,6 +39,9 @@ func (h *EnvironmentHandler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+	if h.rejectDuplicate(w, &env, 0) {
+		return
+	}
 	if err := h.DB.CreateEnvironment(&env); err != nil {
 		log.Error(err)
 		writeError(w, http.StatusInternalServerError, "failed to create environment")
@@ -59,12 +63,32 @@ func (h *EnvironmentHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	env.ID = id
+	if h.rejectDuplicate(w, &env, id) {
+		return
+	}
 	if err := h.DB.UpdateEnvironment(&env); err != nil {
 		log.Error(err)
 		writeError(w, http.StatusInternalServerError, "failed to update environment")
 		return
 	}
 	writeJSON(w, env)
+}
+
+// rejectDuplicate fills env.EngineID and answers 409 when another environment
+// already points to the same Docker. An unreachable host is let through: the
+// check cycle detects the duplicate once it answers.
+func (h *EnvironmentHandler) rejectDuplicate(w http.ResponseWriter, env *db.Environment, excludeID int64) bool {
+	id, err := engine.DockerEngineID(*env)
+	if err != nil || id == "" {
+		return false
+	}
+	env.EngineID = id
+	other, err := h.DB.FindEnvironmentByEngineID(id, excludeID)
+	if err != nil || other == nil {
+		return false
+	}
+	writeError(w, http.StatusConflict, "duplicate_engine:"+other.Name)
+	return true
 }
 
 func (h *EnvironmentHandler) Delete(w http.ResponseWriter, r *http.Request) {

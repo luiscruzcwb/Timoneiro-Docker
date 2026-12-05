@@ -100,6 +100,22 @@ function EnvSection() {
   const cancelEdit = () => setEditingEnv(null)
 
   const { data: envs = [] } = useQuery({ queryKey: ['environments'], queryFn: getEnvironments })
+  // Environments pointing to the same Docker as an earlier one: the check
+  // skips them (their containers would overwrite each other).
+  const duplicateOf = new Map<number, string>()
+  {
+    const firstByEngine = new Map<string, string>()
+    for (const e of envs as Environment[]) {
+      if (!e.engineId) continue
+      const first = firstByEngine.get(e.engineId)
+      if (first) duplicateOf.set(e.id, first)
+      else firstByEngine.set(e.engineId, e.name)
+    }
+  }
+  const saveError = (err: Error) => {
+    const dup = err.message.match(/^duplicate_engine:(.*)$/)
+    toast.error(dup ? t('settings.environments.duplicate', { name: dup[1] }) : (err.message || t('settings.environments.saveFailed')))
+  }
   const deleteMut = useMutation({ mutationFn: deleteEnvironment, onSuccess: () => qc.invalidateQueries({ queryKey: ['environments'] }) })
   const { remove: removeEnv, isPending: isRemovingEnv } = useUndoableDelete(id => deleteMut.mutate(id as number))
   const editMut = useMutation({
@@ -110,6 +126,7 @@ function EnvSection() {
       token: editingEnv!.type === 'agent' ? editToken : '',
     }),
     onSuccess: () => { setEditingEnv(null); qc.invalidateQueries({ queryKey: ['environments'] }) },
+    onError: saveError,
   })
   const addMut = useMutation({
     mutationFn: () => addEnvironment({
@@ -122,6 +139,7 @@ function EnvSection() {
       setStep(1); setName(''); setHost(''); setToken(genToken()); setTestState(null)
       qc.invalidateQueries({ queryKey: ['environments'] })
     },
+    onError: saveError,
   })
 
   const handleTest = async () => {
@@ -174,6 +192,11 @@ function EnvSection() {
               <div className="flex-1 min-w-0">
                 <div style={{ color: '#e2f0ff', fontSize: '0.8rem', fontFamily: 'Sora, sans-serif', fontWeight: 600 }}>{e.name}</div>
                 <div className="font-mono truncate" style={{ color: '#7aa3c0', fontSize: '0.62rem' }}>{e.host}</div>
+                {duplicateOf.has(e.id) && (
+                  <div className="font-mono text-brand-amber" style={{ fontSize: '0.62rem' }}>
+                    {t('settings.environments.duplicateBadge', { name: duplicateOf.get(e.id) })}
+                  </div>
+                )}
               </div>
               <div style={{ color: '#22d3ee44', fontSize: '0.55rem', fontFamily: 'JetBrains Mono, monospace', textTransform: 'uppercase', flexShrink: 0 }}>{e.type}</div>
               <button

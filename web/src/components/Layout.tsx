@@ -1,8 +1,11 @@
 import { ReactNode } from 'react'
 import { Toaster } from 'sonner'
+import { useLocation } from 'react-router-dom'
 import TopNav from './TopNav'
+import ErrorBoundary from './ErrorBoundary'
 
 export default function Layout({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-ocean-void">
       <TopNav />
@@ -24,7 +27,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           style={{ background: 'radial-gradient(ellipse 80% 60% at 50% 0%, #22d3ee14, transparent)' }}
         />
         <div className="relative max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-8">
-          {children}
+          <ErrorBoundary key={pathname}>{children}</ErrorBoundary>
         </div>
       </main>
 

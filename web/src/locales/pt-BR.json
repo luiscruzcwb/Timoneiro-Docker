@@ -19,6 +19,12 @@
     "failed": "falha",
     "removed": "\"{{name}}\" removido",
     "undo": "Desfazer",
+    "pageError": {
+      "title": "Esta tela encontrou um erro",
+      "body": "O restante do Timoneiro continua funcionando. Tente de novo; se o erro voltar, recarregue a página.",
+      "retry": "Tentar de novo",
+      "reload": "Recarregar página"
+    },
     "statusBadge": {
       "up_to_date": "Atualizado",
       "update_available": "Pendente",
@@ -436,6 +442,9 @@
       }
     },
     "environments": {
+      "duplicate": "Este Docker já está cadastrado no ambiente \"{{name}}\". Use esse ambiente ou remova-o antes.",
+      "duplicateBadge": "Mesmo Docker do ambiente \"{{name}}\": não é verificado. Remova um dos dois.",
+      "saveFailed": "Não foi possível salvar o ambiente",
       "comment": "// ambientes",
       "title": "Ambientes",
       "types": {

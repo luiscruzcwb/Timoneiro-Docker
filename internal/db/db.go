@@ -126,6 +126,7 @@ func (d *DB) migrate() error {
 	alterations := []string{
 		`ALTER TABLE environments ADD COLUMN type TEXT DEFAULT 'socket'`,
 		`ALTER TABLE environments ADD COLUMN token TEXT DEFAULT ''`,
+		`ALTER TABLE environments ADD COLUMN engine_id TEXT DEFAULT ''`,
 		`ALTER TABLE containers ADD COLUMN tags TEXT DEFAULT '[]'`,
 		`ALTER TABLE pending_updates ADD COLUMN notes TEXT DEFAULT ''`,
 		`ALTER TABLE update_history ADD COLUMN cve_critical INTEGER DEFAULT 0`,
@@ -149,7 +150,7 @@ func (d *DB) Close() error {
 // --- Environments ---
 
 func (d *DB) ListEnvironments() ([]Environment, error) {
-	rows, err := d.conn.Query(`SELECT id, name, host, COALESCE(type,'socket'), COALESCE(token,''), tls_cert, tls_key, tls_ca, created_at FROM environments`)
+	rows, err := d.conn.Query(`SELECT id, name, host, COALESCE(type,'socket'), COALESCE(token,''), tls_cert, tls_key, tls_ca, created_at, COALESCE(engine_id,'') FROM environments ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +159,7 @@ func (d *DB) ListEnvironments() ([]Environment, error) {
 	var envs []Environment
 	for rows.Next() {
 		var e Environment
-		if err := rows.Scan(&e.ID, &e.Name, &e.Host, &e.Type, &e.Token, &e.TLSCert, &e.TLSKey, &e.TLSCA, &e.CreatedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.Name, &e.Host, &e.Type, &e.Token, &e.TLSCert, &e.TLSKey, &e.TLSCA, &e.CreatedAt, &e.EngineID); err != nil {
 			return nil, err
 		}
 		envs = append(envs, e)
@@ -172,8 +173,8 @@ func (d *DB) CreateEnvironment(e *Environment) error {
 		e.Type = "socket"
 	}
 	res, err := d.conn.Exec(
-		`INSERT INTO environments (name, host, type, token, tls_cert, tls_key, tls_ca, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.Name, e.Host, e.Type, e.Token, e.TLSCert, e.TLSKey, e.TLSCA, e.CreatedAt,
+		`INSERT INTO environments (name, host, type, token, tls_cert, tls_key, tls_ca, created_at, engine_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.Name, e.Host, e.Type, e.Token, e.TLSCert, e.TLSKey, e.TLSCA, e.CreatedAt, e.EngineID,
 	)
 	if err != nil {
 		return err
@@ -185,8 +186,8 @@ func (d *DB) CreateEnvironment(e *Environment) error {
 func (d *DB) GetEnvironment(id int64) (*Environment, error) {
 	var e Environment
 	err := d.conn.QueryRow(
-		`SELECT id, name, host, COALESCE(type,'socket'), COALESCE(token,''), tls_cert, tls_key, tls_ca, created_at FROM environments WHERE id = ?`, id,
-	).Scan(&e.ID, &e.Name, &e.Host, &e.Type, &e.Token, &e.TLSCert, &e.TLSKey, &e.TLSCA, &e.CreatedAt)
+		`SELECT id, name, host, COALESCE(type,'socket'), COALESCE(token,''), tls_cert, tls_key, tls_ca, created_at, COALESCE(engine_id,'') FROM environments WHERE id = ?`, id,
+	).Scan(&e.ID, &e.Name, &e.Host, &e.Type, &e.Token, &e.TLSCert, &e.TLSKey, &e.TLSCA, &e.CreatedAt, &e.EngineID)
 	if err != nil {
 		return nil, err
 	}
@@ -195,10 +196,33 @@ func (d *DB) GetEnvironment(id int64) (*Environment, error) {
 
 func (d *DB) UpdateEnvironment(e *Environment) error {
 	_, err := d.conn.Exec(
-		`UPDATE environments SET name=?, host=?, type=?, token=?, tls_cert=?, tls_key=?, tls_ca=? WHERE id=?`,
-		e.Name, e.Host, e.Type, e.Token, e.TLSCert, e.TLSKey, e.TLSCA, e.ID,
+		`UPDATE environments SET name=?, host=?, type=?, token=?, tls_cert=?, tls_key=?, tls_ca=?, engine_id=? WHERE id=?`,
+		e.Name, e.Host, e.Type, e.Token, e.TLSCert, e.TLSKey, e.TLSCA, e.EngineID, e.ID,
 	)
 	return err
+}
+
+// SetEnvironmentEngineID records the Docker engine ID an environment points to.
+func (d *DB) SetEnvironmentEngineID(id int64, engineID string) error {
+	_, err := d.conn.Exec(`UPDATE environments SET engine_id = ? WHERE id = ?`, engineID, id)
+	return err
+}
+
+// FindEnvironmentByEngineID returns another environment (not excludeID) that
+// points to the same Docker engine, or nil.
+func (d *DB) FindEnvironmentByEngineID(engineID string, excludeID int64) (*Environment, error) {
+	if engineID == "" {
+		return nil, nil
+	}
+	var id int64
+	err := d.conn.QueryRow(`SELECT id FROM environments WHERE engine_id = ? AND id != ? ORDER BY id LIMIT 1`, engineID, excludeID).Scan(&id)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return d.GetEnvironment(id)
 }
 
 func (d *DB) DeleteEnvironment(id int64) error {

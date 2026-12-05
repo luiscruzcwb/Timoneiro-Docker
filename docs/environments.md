@@ -48,6 +48,15 @@ Veja [Agente Remoto](agent.md) para instruções de configuração.
 
 Após salvo, o Timoneiro incluirá este ambiente no próximo ciclo de verificação.
 
+## Um Docker por Ambiente
+
+Cada Docker só pode estar cadastrado em um ambiente. O Timoneiro identifica o Docker pelo ID único dele (o `ID` de `docker info`), então percebe quando dois endereços diferentes levam ao mesmo lugar, como o socket local e um agente rodando na mesma máquina.
+
+- Ao **adicionar ou editar** um ambiente que aponta para um Docker já cadastrado, o Timoneiro recusa e diz qual ambiente já usa esse Docker.
+- Se o host estiver fora do ar na hora de salvar, o cadastro é aceito; quando ele voltar e for um duplicado, a verificação ignora esse ambiente e a tela **Configurações** marca o aviso "Mesmo Docker do ambiente …". Remova um dos dois.
+
+> A detecção em ambientes do tipo agente exige um agente recente. Agentes antigos não informam o ID do Docker, e para eles a verificação não é feita.
+
 ## Ambiente Padrão
 
 Quando o Timoneiro inicia pela primeira vez sem nenhum ambiente cadastrado, ele cria automaticamente um ambiente **Local** apontando para `unix:///var/run/docker.sock`. Isso cobre o caso de uso mais comum de host único sem nenhuma configuração adicional.

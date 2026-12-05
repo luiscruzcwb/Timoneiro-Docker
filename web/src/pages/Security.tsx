@@ -7,6 +7,7 @@ import PageHeader from '../components/PageHeader'
 import { Skeleton } from '../components/Skeleton'
 import { Card, EmptyState, TONE, Tone } from '../components/ui'
 import { relTime } from '../lib/format'
+import { displayImage } from '../lib/image'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 type TrivyCVE = {
@@ -115,7 +116,7 @@ function CVECard({ update, container }: { update: PendingUpdate; container?: Con
             </span>
           </div>
           <div className="flex items-center gap-3 mt-0.5 flex-wrap">
-            <span className="font-mono text-2xs text-text-soft truncate">{update.currentImage}</span>
+            <span className="font-mono text-2xs text-text-soft truncate" title={update.currentImage}>{displayImage(update.currentImage)}</span>
             {imageAge && imageAge !== '—' && (
               <span className="flex items-center gap-1 font-mono text-label text-text-muted shrink-0">
                 <Clock size={9} />{t('security.imageAge', { age: imageAge })}

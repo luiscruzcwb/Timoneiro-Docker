@@ -18,6 +18,7 @@ import PageHeader from '../components/PageHeader'
 import { StatCardSkeleton, TableSkeleton, Skeleton } from '../components/Skeleton'
 import { useWebSocket } from '../hooks/useWebSocket'
 import { Card, CardHeader, CardBody, Button, Stat, Table, TableHead, TableHeadCell, TableRow, TONE } from '../components/ui'
+import { displayImage } from '../lib/image'
 
 function useDonutItems() {
   const { t } = useTranslation()
@@ -337,7 +338,7 @@ export default function Dashboard() {
                     <div className="font-display font-semibold text-text-bright truncate" style={{ fontSize: '0.78rem' }}>{name}</div>
                     <div className="font-mono text-label text-text-muted">{envName}</div>
                   </div>
-                  <div className="font-mono text-2xs text-text-soft truncate" title={c.image}>{c.image}</div>
+                  <div className="font-mono text-2xs text-text-soft truncate" title={c.image}>{displayImage(c.image)}</div>
                   <div><StatusBadge status={c.status} /></div>
                   <div className="font-mono text-2xs text-text-soft">{nextCheck}</div>
                   <div>

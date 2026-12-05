@@ -13,6 +13,9 @@ type Environment struct {
 	TLSKey    string    `json:"tlsKey,omitempty"`
 	TLSCA     string    `json:"tlsCA,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Docker engine's unique ID (docker info), used to detect two
+	// environments pointing to the same Docker.
+	EngineID string `json:"engineId,omitempty"`
 }
 
 // ContainerRecord tracks state of a monitored container

@@ -48,6 +48,10 @@ func main() {
 	}
 	log.Infof("Timoneiro Agent starting | Docker %s | port :%s", ping.APIVersion, port)
 
+	engineID := ""
+	if info, err := cli.Info(ctx); err == nil {
+		engineID = info.ID
+	}
 	cleanupHelpers(ctx, cli)
 	self := detectSelf(ctx, cli)
 	selfID := ""
@@ -74,8 +78,9 @@ func main() {
 
 		r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 			// containerId/selfUpdate tell the server which container is this
-			// agent and that updating it is safe (see selfupdate.go).
-			writeJSON(w, map[string]any{"status": "ok", "docker": ping.APIVersion, "containerId": selfID, "selfUpdate": true})
+			// agent and that updating it is safe (see selfupdate.go); engineId
+			// lets it spot two environments pointing to the same Docker.
+			writeJSON(w, map[string]any{"status": "ok", "docker": ping.APIVersion, "containerId": selfID, "selfUpdate": true, "engineId": engineID})
 		})
 
 		r.Get("/containers", func(w http.ResponseWriter, r *http.Request) {

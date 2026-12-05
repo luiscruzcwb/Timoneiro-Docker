@@ -18,20 +18,10 @@ import PageHeader from '../components/PageHeader'
 import { TableSkeleton } from '../components/Skeleton'
 import { Button, Input, Textarea, Badge, EmptyState, TONE, STATUS_TONE, Tone } from '../components/ui'
 import { relTime } from '../lib/format'
+import { imageTag } from '../lib/image'
 import clsx from 'clsx'
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
-function imageTag(image: string): { name: string; tag: string } {
-  const atIdx = image.lastIndexOf('@')
-  if (atIdx !== -1) {
-    const name = image.slice(0, atIdx)
-    return { name: name.split('/').pop() ?? name, tag: image.slice(atIdx, atIdx + 16) + '…' }
-  }
-  const colonIdx = image.lastIndexOf(':')
-  if (colonIdx !== -1) return { name: image.slice(0, colonIdx).split('/').pop() ?? image, tag: image.slice(colonIdx + 1) }
-  return { name: image.split('/').pop() ?? image, tag: 'latest' }
-}
-
 function tagOf(img: string) {
   return img.includes(':') ? img.split(':').pop()! : img
 }
@@ -637,7 +627,7 @@ export default function Containers() {
                         </span>
                       </td>
                       <td className="p-3 max-w-[220px]">
-                        <span className="font-mono text-xs" title={c.image}>
+                        <span className="font-mono text-xs block truncate" title={c.image}>
                           <span className="text-text-primary">{imgName}</span>
                           <span className="text-text-muted">:{imgTag}</span>
                         </span>

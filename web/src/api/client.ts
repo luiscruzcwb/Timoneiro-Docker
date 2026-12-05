@@ -40,6 +40,7 @@ export interface Environment {
   tlsKey?: string
   tlsCA?: string
   createdAt: string
+  engineId?: string
 }
 
 export interface UpdateHistory {
