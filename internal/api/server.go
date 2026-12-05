@@ -83,6 +83,8 @@ func (s *Server) Start() error {
 			r.Get("/environments/{id}/containers", envH.ListContainers)
 
 			r.Get("/containers", ctrH.List)
+			r.Get("/containers/{id}/inspect", ctrH.Inspect)
+			r.Get("/containers/{id}/stats", ctrH.Stats)
 			r.Post("/containers/check", ctrH.TriggerCheck)
 			r.Post("/containers/{id}/update", ctrH.TriggerUpdate)
 			r.Post("/containers/{id}/rollback", ctrH.Rollback)

@@ -89,6 +89,19 @@ func main() {
 			writeJSON(w, info)
 		})
 
+		r.Get("/containers/{id}/stats", func(w http.ResponseWriter, r *http.Request) {
+			id := chi.URLParam(r, "id")
+			ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+			defer cancel()
+			stats, err := tcontainer.ReadStats(ctx, cli, id)
+			if err != nil {
+				log.Errorf("ContainerStats %s failed: %v", id, err)
+				writeError(w, http.StatusInternalServerError, "failed to read stats")
+				return
+			}
+			writeJSON(w, stats)
+		})
+
 		r.Get("/images/{name}/manifest", func(w http.ResponseWriter, r *http.Request) {
 			name := chi.URLParam(r, "name")
 			dist, err := cli.DistributionInspect(r.Context(), name, "")

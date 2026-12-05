@@ -137,6 +137,33 @@
   },
   "containers": {
     "slug": "containers",
+    "runtime": {
+      "loading": "Loading details…",
+      "error": "Failed to load live data",
+      "state": "State",
+      "uptime": "Uptime",
+      "restarts": "Restarts",
+      "memory": "Memory",
+      "network": "Network",
+      "ports": "Ports",
+      "networks": "Networks",
+      "notRunning": "Container stopped: no CPU or memory usage.",
+      "statsError": "Could not read CPU and memory right now.",
+      "agentOutdated": "Update this environment's agent to see live CPU and memory.",
+      "states": {
+        "running": "running",
+        "exited": "exited",
+        "restarting": "restarting",
+        "paused": "paused",
+        "created": "created",
+        "dead": "dead"
+      },
+      "health": {
+        "healthy": "healthy",
+        "unhealthy": "unhealthy",
+        "starting": "starting"
+      }
+    },
     "title": "Containers",
     "subtitle_one": "{{filtered}} of {{count}} container",
     "subtitle_other": "{{filtered}} of {{count}} containers",

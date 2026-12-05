@@ -112,6 +112,56 @@ Retorna todos os containers monitorados em todos os ambientes.
 
 **Valores de status:** `up_to_date` | `update_available` | `updating` | `failed` | `unknown` | `local`
 
+### Estado ao Vivo de um Container
+
+```
+GET /containers/{id}/inspect
+```
+
+Retorna o estado atual do container, lido do Docker na hora (funciona com socket, TCP e agente).
+
+```json
+{
+  "id": "abc123...",
+  "name": "nginx",
+  "image": "nginx:latest",
+  "state": "running",
+  "health": "healthy",
+  "startedAt": "2025-01-15T10:00:00Z",
+  "createdAt": "2025-01-14T08:30:00Z",
+  "uptimeSeconds": 3600,
+  "restartCount": 0,
+  "exitCode": 0,
+  "ports": [{ "privatePort": 80, "publicPort": 8080, "type": "tcp", "ip": "0.0.0.0" }],
+  "networks": ["bridge"],
+  "command": "nginx -g daemon off;"
+}
+```
+
+**`state`:** `running` | `exited` | `restarting` | `paused` | `created` | `dead` · **`health`:** `healthy` | `unhealthy` | `starting` | `none`
+
+### Uso de Recursos de um Container
+
+```
+GET /containers/{id}/stats
+```
+
+Retorna uma amostra de uso de recursos (leva cerca de 1 segundo, pois o CPU é calculado entre duas leituras do Docker). Memória em bytes, já sem o cache de arquivos, como no `docker stats`.
+
+```json
+{
+  "cpuPercent": 12.5,
+  "memUsed": 52428800,
+  "memLimit": 2147483648,
+  "memPercent": 2.44,
+  "netRx": 1048576,
+  "netTx": 524288,
+  "pids": 5
+}
+```
+
+`cpuPercent` pode passar de 100 em containers que usam mais de um núcleo. Se o container estiver num agente antigo, sem esse endpoint, a resposta é `501` com `{"error": "agent_outdated"}`.
+
 ### Disparar Verificação
 
 ```

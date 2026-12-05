@@ -71,6 +71,39 @@ export interface NotificationChannel {
 
 // --- Containers ---
 export const getContainers = () => request<Container[]>('/containers')
+
+export interface PortMapping {
+  privatePort: number
+  publicPort?: number
+  type: string
+  ip?: string
+}
+export interface ContainerRuntime {
+  id: string
+  name: string
+  image: string
+  state: string
+  health: string
+  startedAt: string
+  createdAt: string
+  uptimeSeconds: number
+  restartCount: number
+  exitCode: number
+  ports: PortMapping[]
+  networks: string[]
+  command: string
+}
+export interface ContainerStats {
+  cpuPercent: number
+  memUsed: number
+  memLimit: number
+  memPercent: number
+  netRx: number
+  netTx: number
+  pids: number
+}
+export const getContainerInspect = (id: string) => request<ContainerRuntime>(`/containers/${id}/inspect`)
+export const getContainerStats = (id: string) => request<ContainerStats>(`/containers/${id}/stats`)
 export const triggerCheck = () => request<{ status: string }>('/containers/check', { method: 'POST' })
 export const triggerUpdate = (id: string) => request(`/containers/${id}/update`, { method: 'POST' })
 export const rollback = (id: string) => request(`/containers/${id}/rollback`, { method: 'POST' })

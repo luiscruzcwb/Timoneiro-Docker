@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -27,6 +28,40 @@ func (h *ContainerHandler) List(w http.ResponseWriter, r *http.Request) {
 		containers = []db.ContainerRecord{}
 	}
 	writeJSON(w, containers)
+}
+
+func (h *ContainerHandler) Inspect(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if id == "" {
+		writeError(w, http.StatusBadRequest, "container id required")
+		return
+	}
+	rt, err := h.Engine.InspectContainer(id)
+	if err != nil {
+		log.Errorf("Inspect failed for container %s: %v", id, err)
+		writeError(w, http.StatusBadGateway, "failed to inspect container")
+		return
+	}
+	writeJSON(w, rt)
+}
+
+func (h *ContainerHandler) Stats(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if id == "" {
+		writeError(w, http.StatusBadRequest, "container id required")
+		return
+	}
+	stats, err := h.Engine.StatsContainer(id)
+	if errors.Is(err, engine.ErrAgentOutdated) {
+		writeError(w, http.StatusNotImplemented, "agent_outdated")
+		return
+	}
+	if err != nil {
+		log.Errorf("Stats failed for container %s: %v", id, err)
+		writeError(w, http.StatusBadGateway, "failed to read container stats")
+		return
+	}
+	writeJSON(w, stats)
 }
 
 func (h *ContainerHandler) TriggerUpdate(w http.ResponseWriter, r *http.Request) {

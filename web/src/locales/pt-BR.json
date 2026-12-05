@@ -137,6 +137,33 @@
   },
   "containers": {
     "slug": "containers",
+    "runtime": {
+      "loading": "Carregando detalhes…",
+      "error": "Falha ao obter dados ao vivo",
+      "state": "Estado",
+      "uptime": "No ar",
+      "restarts": "Reinícios",
+      "memory": "Memória",
+      "network": "Rede",
+      "ports": "Portas",
+      "networks": "Redes",
+      "notRunning": "Container parado: sem uso de CPU e memória.",
+      "statsError": "Não foi possível ler CPU e memória agora.",
+      "agentOutdated": "Atualize o agente deste ambiente para ver CPU e memória ao vivo.",
+      "states": {
+        "running": "em execução",
+        "exited": "parado",
+        "restarting": "reiniciando",
+        "paused": "pausado",
+        "created": "criado",
+        "dead": "morto"
+      },
+      "health": {
+        "healthy": "saudável",
+        "unhealthy": "com falha",
+        "starting": "iniciando"
+      }
+    },
     "title": "Containers",
     "subtitle_one": "{{filtered}} de {{count}} container",
     "subtitle_other": "{{filtered}} de {{count}} containers",

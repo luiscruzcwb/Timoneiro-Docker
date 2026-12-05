@@ -9,9 +9,9 @@ import {
 import { toast } from 'sonner'
 import {
   getContainers, getEnvironments, getUpdates, triggerCheck, triggerUpdate, rollback,
-  approveUpdate, ignoreUpdate, updateUpdateNotes,
+  approveUpdate, ignoreUpdate, updateUpdateNotes, getContainerInspect, getContainerStats,
 } from '../api/client'
-import type { Container, PendingUpdate } from '../api/client'
+import type { Container, PendingUpdate, ContainerRuntime, ContainerStats } from '../api/client'
 import { useWebSocket } from '../hooks/useWebSocket'
 import StatusBadge from '../components/StatusBadge'
 import PageHeader from '../components/PageHeader'
@@ -307,6 +307,105 @@ function UpdateDetail({ update, isActing, onApprove, onIgnore }: {
 }
 
 // ─── Main ──────────────────────────────────────────────────────────────────
+function fmtBytes(b: number): string {
+  if (!b) return '0 B'
+  const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0, n = b
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++ }
+  return `${n >= 100 || i === 0 ? n.toFixed(0) : n.toFixed(1)} ${u[i]}`
+}
+function fmtUptime(s: number): string {
+  if (!s || s < 0) return '—'
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60)
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m` : '<1m'
+}
+function Meter({ pct, color }: { pct: number; color: string }) {
+  return (
+    <div className="h-1.5 rounded bg-ocean-surface overflow-hidden w-full">
+      <div className="h-full rounded transition-all duration-500" style={{ width: `${Math.min(100, pct)}%`, background: color }} />
+    </div>
+  )
+}
+function ContainerRuntimePanel({ id }: { id: string }) {
+  const { t } = useTranslation()
+  const { data: rt, isLoading, error } = useQuery({
+    queryKey: ['container-inspect', id], queryFn: () => getContainerInspect(id),
+    refetchInterval: 30000, retry: 1,
+  })
+  const running = rt?.state === 'running'
+  const { data: stats, error: statsError } = useQuery({
+    queryKey: ['container-stats', id], queryFn: () => getContainerStats(id),
+    enabled: running, refetchInterval: running ? 3000 : false, retry: false,
+  })
+  if (isLoading) return <div className="px-4 py-3 text-text-muted text-xs">{t('containers.runtime.loading')}</div>
+  if (error || !rt) return <div className="px-4 py-3 text-brand-coral text-xs">{t('containers.runtime.error')}</div>
+
+  const ports = rt.ports ?? []
+  const networks = rt.networks ?? []
+  const statsNote = !running
+    ? t('containers.runtime.notRunning')
+    : statsError
+      ? ((statsError as Error).message === 'agent_outdated' ? t('containers.runtime.agentOutdated') : t('containers.runtime.statsError'))
+      : null
+  const showStats = running && !statsError
+  const cpu = stats?.cpuPercent ?? 0
+  const memPct = stats?.memPercent ?? 0
+  const stateTone: Tone = rt.state === 'running' ? 'emerald' : rt.state === 'restarting' ? 'amber' : 'coral'
+  const healthTone: Tone | null = rt.health === 'healthy' ? 'emerald' : rt.health === 'unhealthy' ? 'coral' : rt.health === 'starting' ? 'amber' : null
+
+  return (
+    <div className="px-4 py-4 bg-ocean-deep/40 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="space-y-2">
+        <div className="text-3xs uppercase tracking-wide text-text-muted">{t('containers.runtime.state')}</div>
+        <div className="flex gap-1.5 flex-wrap">
+          <Badge tone={stateTone}>{t(`containers.runtime.states.${rt.state}`, { defaultValue: rt.state })}</Badge>
+          {rt.health !== 'none' && healthTone && <Badge tone={healthTone}>{t(`containers.runtime.health.${rt.health}`, { defaultValue: rt.health })}</Badge>}
+        </div>
+        <div className="text-xs text-text-primary">{t('containers.runtime.uptime')}: <span className="font-mono">{fmtUptime(rt.uptimeSeconds)}</span></div>
+        <div className="text-xs text-text-muted">{t('containers.runtime.restarts')}: <span className="font-mono">{rt.restartCount}</span></div>
+      </div>
+      {statsNote && (
+        <div className="sm:col-span-1 lg:col-span-3 self-center text-xs text-text-muted">{statsNote}</div>
+      )}
+      {showStats && <>
+      <div className="space-y-2">
+        <div className="text-3xs uppercase tracking-wide text-text-muted">CPU</div>
+        <div className="font-display text-lg text-text-bright">{stats ? cpu.toFixed(1) : '—'}<span className="text-xs text-text-muted"> %</span></div>
+        <Meter pct={cpu} color={cpu >= 85 ? '#f87171' : '#22d3ee'} />
+      </div>
+      <div className="space-y-2">
+        <div className="text-3xs uppercase tracking-wide text-text-muted">{t('containers.runtime.memory')}</div>
+        <div className="font-display text-lg text-text-bright">{stats ? fmtBytes(stats.memUsed) : '—'}{stats && <span className="text-xs text-text-muted"> / {fmtBytes(stats.memLimit)}</span>}</div>
+        <Meter pct={memPct} color={memPct >= 85 ? '#f87171' : '#34d399'} />
+      </div>
+      <div className="space-y-2">
+        <div className="text-3xs uppercase tracking-wide text-text-muted">{t('containers.runtime.network')}</div>
+        <div className="text-xs text-text-primary font-mono">↓ {fmtBytes(stats?.netRx ?? 0)}</div>
+        <div className="text-xs text-text-primary font-mono">↑ {fmtBytes(stats?.netTx ?? 0)}</div>
+        <div className="text-xs text-text-muted">PIDs: <span className="font-mono">{stats?.pids ?? '—'}</span></div>
+      </div>
+      </>}
+      {ports.length > 0 && (
+        <div className="space-y-1 sm:col-span-2">
+          <div className="text-3xs uppercase tracking-wide text-text-muted">{t('containers.runtime.ports')}</div>
+          <div className="flex gap-1.5 flex-wrap">
+            {ports.map((p, i) => (
+              <span key={i} className="font-mono text-3xs rounded-sm border border-border-mid bg-ocean-surface px-1.5 py-px text-text-primary">
+                {p.publicPort ? `${p.publicPort}→` : ''}{p.privatePort}/{p.type}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      {networks.length > 0 && (
+        <div className="space-y-1 sm:col-span-2">
+          <div className="text-3xs uppercase tracking-wide text-text-muted">{t('containers.runtime.networks')}</div>
+          <div className="text-xs text-text-primary font-mono break-all">{networks.join(', ')}</div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function Containers() {
   const { t, i18n } = useTranslation()
   const [search, setSearch]       = useState('')
@@ -517,7 +616,7 @@ export default function Containers() {
                 const { name: imgName, tag: imgTag } = imageTag(c.image)
                 const isMenuOpen = openMenu === c.id
                 const isExpanded = expanded === c.id
-                const isExpandable = !!pu
+                const isExpandable = true
                 const isActionable = pu?.status === 'pending' || pu?.status === 'approved' || pu?.status === 'deploying'
 
                 return (
@@ -605,15 +704,18 @@ export default function Containers() {
                         )}
                       </td>
                     </tr>
-                    {isExpanded && pu && (
+                    {isExpanded && (
                       <tr key={`${c.id}-detail`} className="border-b border-ocean-surface">
                         <td colSpan={environments.length > 1 ? 9 : 8} className="p-0">
-                          <UpdateDetail
-                            update={pu}
-                            isActing={actingId === pu.id}
-                            onApprove={() => { setActingId(pu.id); approveMut.mutate(pu.id) }}
-                            onIgnore={() => { setActingId(pu.id); ignoreMut.mutate(pu.id) }}
-                          />
+                          <ContainerRuntimePanel id={c.id} />
+                          {pu && (
+                            <UpdateDetail
+                              update={pu}
+                              isActing={actingId === pu.id}
+                              onApprove={() => { setActingId(pu.id); approveMut.mutate(pu.id) }}
+                              onIgnore={() => { setActingId(pu.id); ignoreMut.mutate(pu.id) }}
+                            />
+                          )}
                         </td>
                       </tr>
                     )}

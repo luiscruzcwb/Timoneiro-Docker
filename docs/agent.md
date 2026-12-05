@@ -73,9 +73,12 @@ O agente expõe os seguintes endpoints (todos requerem `Authorization: Bearer <t
 | `GET` | `/health` | Verificação de saúde: retorna a versão da API Docker |
 | `GET` | `/containers` | Listar containers em execução |
 | `GET` | `/containers/{id}/inspect` | Inspecionar um container (variáveis de ambiente removidas) |
+| `GET` | `/containers/{id}/stats` | Uso atual de CPU, memória, rede e PIDs do container |
 | `GET` | `/images/{name}/manifest` | Verificar manifest/digest de imagem |
 | `GET` | `/images/{id}/inspect` | Inspecionar uma imagem local |
 | `POST` | `/containers/{id}/update` | Fazer pull da imagem atual e recriar o container (pull + stop + recreate) |
 | `POST` | `/containers/{id}/rollback?image=<imagem-anterior>` | Reverter o container para uma imagem anterior |
+
+> O painel de CPU e memória ao vivo da tela **Containers** depende do endpoint `/stats`. Se o agente for de uma versão anterior, o painel mostra o estado do container e pede para atualizar o agente.
 
 Os dois endpoints `POST` executam a atualização de verdade no host remoto — por isso o mount do socket Docker precisa ser leitura-e-escrita (sem `:ro`). Eles não expõem a API do Docker de forma genérica: só operam sobre o container indicado pelo `{id}`, com timeout de 5 minutos.

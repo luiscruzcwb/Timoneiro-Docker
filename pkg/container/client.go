@@ -27,6 +27,7 @@ const defaultStopSignal = "SIGTERM"
 type Client interface {
 	ListContainers(t.Filter) ([]t.Container, error)
 	GetContainer(containerID t.ContainerID) (t.Container, error)
+	Stats(containerID t.ContainerID) (t.ContainerStats, error)
 	StopContainer(t.Container, time.Duration) error
 	StartContainer(t.Container) (t.ContainerID, error)
 	RenameContainer(t.Container, string) error
@@ -157,6 +158,12 @@ func (client dockerClient) GetContainer(containerID t.ContainerID) (t.Container,
 	}
 
 	return &Container{containerInfo: &containerInfo, imageInfo: &imageInfo}, nil
+}
+
+func (client dockerClient) Stats(containerID t.ContainerID) (t.ContainerStats, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	return ReadStats(ctx, client.api, string(containerID))
 }
 
 func (client dockerClient) StopContainer(c t.Container, timeout time.Duration) error {
